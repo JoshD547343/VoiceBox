@@ -8,7 +8,6 @@ from user_dashboard import UserDashboardWindow  # ✅ add user dashboard
 
 class App:
     def __init__(self):
-        self.users = {}  # temporary in-memory storage
         self.app = QApplication(sys.argv)
 
         # 🌈 Global Stylesheet
@@ -53,21 +52,24 @@ class App:
         self.show_login()
 
     def show_login(self):
-        if self.login_window:
-            self.login_window.close()
+        if self.register_window:
+            self.register_window.close()
+        if self.dashboard_window:
+            self.dashboard_window.close()
+
         self.login_window = LoginWindow(
-            self.users,
             self.show_register,
             self.show_user_dashboard,
-            self.show_admin_dashboard   # ✅ pass both dashboards
+            self.show_admin_dashboard
         )
         self.login_window.resize(900, 500)
         self.login_window.show()
 
     def show_register(self):
-        if self.register_window:
-            self.register_window.close()
-        self.register_window = RegisterWindow(self.users, self.show_login)
+        if self.login_window:
+            self.login_window.close()
+
+        self.register_window = RegisterWindow(self.show_login)
         self.register_window.resize(900, 500)
         self.register_window.show()
 

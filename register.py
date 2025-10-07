@@ -1,27 +1,32 @@
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QLabel, QLineEdit, QPushButton, QMessageBox, QFrame, QGridLayout
+import sys
+from PyQt6.QtWidgets import (
+    QApplication, QMainWindow, QWidget, QVBoxLayout,
+    QLabel, QLineEdit, QPushButton, QMessageBox, QFrame
+)
 from PyQt6.QtCore import Qt
+from database import connect_db
+import mysql.connector
 
 
-class RegisterWindow(QWidget):
-    def __init__(self, users, switch_to_login):
+class RegisterWindow(QMainWindow):
+    def __init__(self, switch_to_login):
         super().__init__()
-        self.users = users
-        self.switch_to_login = switch_to_login
+        self.setWindowTitle("Register - Voice Box")
 
-        self.setWindowTitle("Register")
+        self.switch_to_login = switch_to_login
 
         # 🌈 Main Layout
         main_layout = QVBoxLayout()
         main_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        # 📦 Card Style
+        # 📦 Card Style Container
         card = QFrame()
         card.setStyleSheet("""
             QFrame {
                 background: white;
                 border-radius: 12px;
                 padding: 30px;
-                max-width: 600px;
+                max-width: 400px;
             }
             QLabel {
                 font-size: 14px;
@@ -46,83 +51,111 @@ class RegisterWindow(QWidget):
 
         card_layout = QVBoxLayout(card)
 
-        # 🏷️ Title
-        title = QLabel("Create a New Account")
+        # 🧾 Title
+        title = QLabel("Create Your Voice Box Account")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         title.setStyleSheet("font-size: 18px; font-weight: bold; margin-bottom: 15px;")
         card_layout.addWidget(title)
 
-        # 📝 Grid Layout for Fields
-        form_layout = QGridLayout()
+        # 🧍 Full Name
+        self.fullname_input = QLineEdit()
+        self.fullname_input.setPlaceholderText("Full Name")
+        card_layout.addWidget(self.fullname_input)
 
-        self.first_name_input = QLineEdit()
-        self.first_name_input.setPlaceholderText("First Name")
-        form_layout.addWidget(self.first_name_input, 0, 0)
+        # 🆔 Student ID (actually stored as username in DB)
+        self.student_id_input = QLineEdit()
+        self.student_id_input.setPlaceholderText("Student ID")
+        card_layout.addWidget(self.student_id_input)
 
-        self.last_name_input = QLineEdit()
-        self.last_name_input.setPlaceholderText("Last Name")
-        form_layout.addWidget(self.last_name_input, 0, 1)
-
-        self.username_input = QLineEdit()
-        self.username_input.setPlaceholderText("Student ID")
-        form_layout.addWidget(self.username_input, 1, 0)
-
-        self.year_input = QLineEdit()
-        self.year_input.setPlaceholderText("Year Level")
-        form_layout.addWidget(self.year_input, 1, 1)
-
+        # 🔑 Password
         self.password_input = QLineEdit()
         self.password_input.setPlaceholderText("Password")
         self.password_input.setEchoMode(QLineEdit.EchoMode.Password)
-        form_layout.addWidget(self.password_input, 2, 0)
+        card_layout.addWidget(self.password_input)
 
-        self.confirm_input = QLineEdit()
-        self.confirm_input.setPlaceholderText("Confirm Password")
-        self.confirm_input.setEchoMode(QLineEdit.EchoMode.Password)
-        form_layout.addWidget(self.confirm_input, 2, 1)
-
-        card_layout.addLayout(form_layout)
+        # 🎓 Year Level
+        self.year_input = QLineEdit()
+        self.year_input.setPlaceholderText("Year Level (e.g., 1st Year)")
+        card_layout.addWidget(self.year_input)
 
         # 🔘 Buttons
         register_btn = QPushButton("Register")
-        register_btn.clicked.connect(self.register)
+        register_btn.clicked.connect(self.register_user)
         card_layout.addWidget(register_btn)
 
-        login_btn = QPushButton("Already have an account? Login")
-        login_btn.clicked.connect(self.switch_to_login)
+        login_btn = QPushButton("Back to Login")
         login_btn.setStyleSheet("background-color: green;")
+        login_btn.clicked.connect(self.switch_to_login)
         card_layout.addWidget(login_btn)
 
+        # 🧩 Add card to layout
         main_layout.addWidget(card, alignment=Qt.AlignmentFlag.AlignCenter)
-        self.setLayout(main_layout)
 
-    def register(self):
-        first_name = self.first_name_input.text().strip()
-        last_name = self.last_name_input.text().strip()
-        username = self.username_input.text().strip()
+        # ✅ Set as central widget
+        main_widget = QWidget()
+        main_widget.setLayout(main_layout)
+        self.setCentralWidget(main_widget)
+
+    # 🧠 Register Logic
+    def register_user(self):
+        fullname = self.fullname_input.text().strip()
+        username = self.student_id_input.text().strip()  # ✅ renamed variable
+        password = self.password_input.text().strip()
         year = self.year_input.text().strip()
-        password = self.password_input.text()
-        confirm = self.confirm_input.text()
 
-        if not username or not password or not first_name or not last_name or not year:
-            QMessageBox.warning(self, "Error", "All fields are required.")
+        if not fullname or not username or not password or not year:
+            QMessageBox.warning(self, "Error", "Please fill in all fields.")
             return
 
-        if username in self.users:
-            QMessageBox.warning(self, "Error", "Student ID already exists.")
+        conn = connect_db()
+        if not conn:
+            QMessageBox.critical(self, "Database Error", "Unable to connect to the database.")
             return
 
-        if password != confirm:
-            QMessageBox.warning(self, "Error", "Passwords do not match.")
-            return
+        try:
+            cursor = conn.cursor(dictionary=True)
 
-        # ✅ Save user info
-        self.users[username] = {
-            "password": password,
-            "first_name": first_name,
-            "last_name": last_name,
-            "year_level": year
-        }
+            # ✅ Ensure table exists
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS users (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    fullname VARCHAR(100),
+                    username VARCHAR(50) UNIQUE,
+                    password VARCHAR(100),
+                    year_level VARCHAR(50)
+                )
+            """)
 
-        QMessageBox.information(self, "Success", "Registration successful!")
-        self.switch_to_login()
+            # ✅ Check for duplicates
+            cursor.execute("SELECT * FROM users WHERE username = %s", (username,))
+            if cursor.fetchone():
+                QMessageBox.warning(self, "Error", "This Student ID is already registered.")
+                return
+
+            # ✅ Insert new user
+            cursor.execute(
+                "INSERT INTO users (fullname, username, password, year_level) VALUES (%s, %s, %s, %s)",
+                (fullname, username, password, year)
+            )
+            conn.commit()
+
+            QMessageBox.information(self, "Success", "Registration successful! You can now log in.")
+            cursor.close()
+            conn.close()
+
+            if callable(self.switch_to_login):
+                self.switch_to_login()
+
+        except mysql.connector.Error as err:
+            QMessageBox.critical(self, "Database Error", f"MySQL Error:\n{err}")
+
+        finally:
+            if conn:
+                conn.close()
+
+
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    window = RegisterWindow(None)
+    window.show()
+    sys.exit(app.exec())

@@ -1,12 +1,17 @@
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame, QMessageBox
+from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QFrame
+from PyQt6.QtCore import Qt
+from dashboard import DashboardPage
+from vote_now import VoteNowWindow
+from view_result import ViewResultWindow
+from settings import SettingsPage
 
 
 class UserDashboardWindow(QWidget):
-    def __init__(self, username, switch_to_login):
+    def __init__(self, username, logout_callback):
         super().__init__()
-        self.setWindowTitle("User Dashboard")
-        self.switch_to_login = switch_to_login
-
+        self.username = username
+        self.logout_callback = logout_callback
+        self.setWindowTitle("User Dashboard - Voice Box")
         self.resize(900, 500)
 
         # === Main Layout ===
@@ -15,61 +20,102 @@ class UserDashboardWindow(QWidget):
         # === Left Navigation Bar ===
         nav_bar = QFrame()
         nav_bar.setFixedWidth(200)
-        nav_bar.setStyleSheet("background-color: #006633;")  # green color
+        nav_bar.setStyleSheet("background-color: #006633; color: white;")
         nav_layout = QVBoxLayout(nav_bar)
 
-        # User label
-        user_label = QLabel(f"👤 {username}")
-        user_label.setStyleSheet("color: white; font-size: 16px;")
-        nav_layout.addWidget(user_label)
+        # 👤 User label
+        user_label = QLabel(f"👤 {self.username}")
+        user_label.setStyleSheet("font-size: 16px; font-weight: bold; color: white; margin-bottom: 20px;")
+        nav_layout.addWidget(user_label, alignment=Qt.AlignmentFlag.AlignCenter)
 
-        # User buttons
-        dashboard_btn = QPushButton("Dashboard")
-        dashboard_btn.setStyleSheet("background-color: #00994d; color: white;")
-        nav_layout.addWidget(dashboard_btn)
+        # 📋 Buttons
+        self.btn_dashboard = QPushButton("Dashboard")
+        self.btn_vote = QPushButton("Vote Now")
+        self.btn_result = QPushButton("View Results")
+        self.btn_settings = QPushButton("Settings")
+        self.btn_logout = QPushButton("Logout")
 
-        vote_btn = QPushButton("Vote Now")
-        vote_btn.setStyleSheet("background-color: #00994d; color: white;")
-        nav_layout.addWidget(vote_btn)
+        # Style all buttons
+        for btn in [self.btn_dashboard, self.btn_vote, self.btn_result, self.btn_settings]:
+            btn.setStyleSheet("""
+                QPushButton {
+                    background-color: #00994d;
+                    color: white;
+                    border: none;
+                    border-radius: 6px;
+                    padding: 10px;
+                    margin-bottom: 5px;
+                    font-weight: bold;
+                }
+                QPushButton:hover {
+                    background-color: #00b359;
+                }
+            """)
+            nav_layout.addWidget(btn)
 
-        results_btn = QPushButton("View Results")
-        results_btn.setStyleSheet("background-color: #00994d; color: white;")
-        nav_layout.addWidget(results_btn)
-
-        # Settings
-        settings_btn = QPushButton("Settings")
-        settings_btn.setStyleSheet("background-color: #00994d; color: white;")
-        settings_btn.clicked.connect(lambda: self.show_profile(username))
-        nav_layout.addWidget(settings_btn)
-
-        # Logout
-        logout_btn = QPushButton("Logout")
-        logout_btn.setStyleSheet("background-color: #d3d3d3;")
-        logout_btn.clicked.connect(self.handle_logout)
-        nav_layout.addWidget(logout_btn)
-
+        # Logout button (different style)
+        self.btn_logout.setStyleSheet("""
+            QPushButton {
+                background-color: #d3d3d3;
+                color: black;
+                border-radius: 6px;
+                padding: 10px;
+                font-weight: bold;
+            }
+            QPushButton:hover {
+                background-color: #bfbfbf;
+            }
+        """)
+        nav_layout.addWidget(self.btn_logout)
         nav_layout.addStretch()
 
         # === Right Content Area ===
-        content_area = QFrame()
-        content_layout = QVBoxLayout(content_area)
+        self.content_frame = QFrame()
+        self.content_layout = QVBoxLayout(self.content_frame)
+        self.content_layout.setContentsMargins(20, 20, 20, 20)
 
-        welcome_label = QLabel(f"Welcome, {username}!")
-        welcome_label.setStyleSheet("font-size: 20px; font-weight: bold;")
-        content_layout.addWidget(welcome_label)
-
-        message = QLabel("This is your personal dashboard.\nHere you can vote and view results.")
-        content_layout.addWidget(message)
-
-        content_layout.addStretch()
-
-        # Add to main layout
+        # Add both parts to main layout
         main_layout.addWidget(nav_bar)
-        main_layout.addWidget(content_area)
+        main_layout.addWidget(self.content_frame)
 
-    def show_profile(self, username):
-        QMessageBox.information(self, "Profile", f"👤 Username: {username}")
+        # === Connect Buttons ===
+        self.btn_dashboard.clicked.connect(self.show_dashboard)
+        self.btn_vote.clicked.connect(self.show_vote_now)
+        self.btn_result.clicked.connect(self.show_view_result)
+        self.btn_settings.clicked.connect(self.show_settings)
+        self.btn_logout.clicked.connect(self.logout)
 
-    def handle_logout(self):
+        # === Default Page ===
+        self.current_page = None
+        self.show_dashboard()
+
+    # === Page Management ===
+    def clear_content(self):
+        if self.current_page:
+            self.content_layout.removeWidget(self.current_page)
+            self.current_page.deleteLater()
+            self.current_page = None
+
+    def show_dashboard(self):
+        self.clear_content()
+        self.current_page = DashboardPage(self.username)
+        self.content_layout.addWidget(self.current_page)
+
+    def show_vote_now(self):
+        self.clear_content()
+        self.current_page = VoteNowWindow(self.username)
+        self.content_layout.addWidget(self.current_page)
+
+    def show_view_result(self):
+        self.clear_content()
+        self.current_page = ViewResultWindow(self.username)
+        self.content_layout.addWidget(self.current_page)
+
+    def show_settings(self):
+        self.clear_content()
+        self.current_page = SettingsPage(self.username)
+        self.content_layout.addWidget(self.current_page)
+
+    def logout(self):
         self.close()
-        self.switch_to_login()
+        self.logout_callback()
