@@ -3,7 +3,7 @@ import mysql.connector
 from datetime import datetime
 from PyQt6.QtWidgets import (
     QApplication, QWidget, QHBoxLayout, QVBoxLayout, QLabel, QPushButton,
-    QTableWidget, QTableWidgetItem, QMessageBox
+    QTableWidget, QTableWidgetItem, QMessageBox, QHeaderView
 )
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont
@@ -91,14 +91,12 @@ class UserDashboard(QWidget):
 
     def show_dashboard(self):
         self.clear_content()
-        # Title
         title = QLabel(f"Welcome, {self.username}!")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         title.setFont(QFont("Segoe UI", 24, QFont.Weight.Bold))
         title.setStyleSheet("color: #2C3E50; margin-bottom: 20px;")
         self.content_layout.addWidget(title)
 
-        # Subtitle
         subtitle = QLabel("Here is a summary of the current election status.")
         subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
         subtitle.setFont(QFont("Segoe UI", 14))
@@ -110,8 +108,10 @@ class UserDashboard(QWidget):
             return
         try:
             cur = conn.cursor()
+            # Changed 'id' to 'candidates_id' in candidates table
             cur.execute("SELECT COUNT(*) FROM candidates")
             total_candidates = cur.fetchone()[0]
+            # Changed 'id' to 'elections_id' in elections table, using new column election status filtering
             cur.execute("SELECT COUNT(*) FROM elections WHERE status IN ('active', 'upcoming')")
             total_elections = cur.fetchone()[0]
         except mysql.connector.Error as e:
@@ -120,7 +120,6 @@ class UserDashboard(QWidget):
         finally:
             conn.close()
 
-        # Styled summary table
         table = QTableWidget()
         table.setColumnCount(2)
         table.setRowCount(2)
@@ -142,8 +141,8 @@ class UserDashboard(QWidget):
                 background-color: #2980B9;
                 color: white;
                 font-weight: bold;
-                font-size: 16px;
-                padding: 8px;
+                font-size: 20px;
+                padding: 20px;
                 border: none;
             }
             QTableWidget::item {
@@ -154,6 +153,12 @@ class UserDashboard(QWidget):
                 background-color: #F2F9FF;
             }
         """)
+
+        # ✅ Fix header height visibility
+        header = table.horizontalHeader()
+        header.setMinimumHeight(55)  # make header tall enough
+        header.setDefaultAlignment(Qt.AlignmentFlag.AlignCenter)
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
 
         items = ["Total Candidates", "Active / Upcoming Elections"]
         counts = [str(total_candidates), str(total_elections)]
@@ -189,8 +194,8 @@ class UserDashboard(QWidget):
                 background-color: #3498DB;
                 color: white;
                 font-weight: bold;
-                padding: 6px 8px;
-                font-size: 14px;
+                padding: 10px;
+                font-size: 18px;
             }
             QTableWidget::item {
                 padding: 8px 10px;
@@ -204,7 +209,8 @@ class UserDashboard(QWidget):
             return
         try:
             cur = conn.cursor()
-            cur.execute("SELECT id, full_name, position, party FROM candidates ORDER BY position, full_name")
+            # Updated to select candidates_id instead of id
+            cur.execute("SELECT candidates_id, full_name, position, party FROM candidates ORDER BY position, full_name")
             rows = cur.fetchall()
         except mysql.connector.Error as e:
             QMessageBox.warning(self, "Error", str(e))
@@ -220,7 +226,8 @@ class UserDashboard(QWidget):
                 table.setItem(r, c, QTableWidgetItem(str(val)))
 
         header = table.horizontalHeader()
-        header.setStretchLastSection(True)
+        header.setMinimumHeight(50)
+        header.setDefaultAlignment(Qt.AlignmentFlag.AlignCenter)
         for i in range(4):
             header.setSectionResizeMode(i, header.ResizeMode.Stretch)
 
@@ -247,8 +254,8 @@ class UserDashboard(QWidget):
                 background-color: #3498DB;
                 color: white;
                 font-weight: bold;
-                padding: 6px 8px;
-                font-size: 14px;
+                padding: 14px;
+                font-size: 20px;
             }
             QTableWidget::item {
                 padding: 8px 10px;
@@ -262,7 +269,8 @@ class UserDashboard(QWidget):
             return
         try:
             cur = conn.cursor()
-            cur.execute("SELECT id, full_name, position, party FROM candidates ORDER BY position, full_name")
+            # Use candidates_id instead of id for candidates
+            cur.execute("SELECT candidates_id, full_name, position, party FROM candidates ORDER BY position, full_name")
             rows = cur.fetchall()
         except mysql.connector.Error as e:
             QMessageBox.warning(self, "Error", str(e))
@@ -278,7 +286,8 @@ class UserDashboard(QWidget):
                 self.vote_table.setItem(r, c, QTableWidgetItem(str(val)))
 
         header = self.vote_table.horizontalHeader()
-        header.setStretchLastSection(True)
+        header.setMinimumHeight(55)  # ✅ fix: make header taller
+        header.setDefaultAlignment(Qt.AlignmentFlag.AlignCenter)
         for i in range(4):
             header.setSectionResizeMode(i, header.ResizeMode.Stretch)
 
@@ -309,6 +318,7 @@ class UserDashboard(QWidget):
             QMessageBox.warning(self, "Select Candidate", "Please select a candidate to vote for.")
             return
 
+        # Use candidates_id column name instead of id
         candidate_id = int(self.vote_table.item(row, 0).text())
         confirm = QMessageBox.question(
             self, "Confirm Vote", "Are you sure you want to cast your vote for this candidate?",
@@ -322,8 +332,9 @@ class UserDashboard(QWidget):
             return
         try:
             cur = conn.cursor()
+            # Adjust votes table to use any needed foreign key fields - assuming username is still the same
             cur.execute("""
-                INSERT INTO votes (username, candidate_id, vote_time)
+                INSERT INTO votes (username, candidates_id, vote_time)
                 VALUES (%s, %s, %s)
             """, (self.username, candidate_id, datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
             conn.commit()

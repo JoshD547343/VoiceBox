@@ -6,17 +6,23 @@ from PyQt6.QtWidgets import (
     QFormLayout, QComboBox, QDateEdit, QTextEdit, QHeaderView, QHBoxLayout as QH,
     QSpacerItem, QSizePolicy
 )
-from PyQt6.QtCore import Qt, QDate
+from PyQt6.QtCore import Qt, QDate, QTimer, QDateTime
 from PyQt6.QtGui import QFont
-import matplotlib.pyplot as plt
+import matplotlib
 
-# Shared DB config (matches user dashboard)
+matplotlib.use('QtAgg')
+from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
+from matplotlib.figure import Figure
+import datetime
+from datetime import datetime as dt, timedelta
+
 DB_CONFIG = {
     "host": "localhost",
     "user": "root",
     "password": "",
     "database": "voice_box"
 }
+
 
 def get_connection():
     try:
@@ -26,7 +32,35 @@ def get_connection():
         return None
 
 
-# ---------- Record dialog (vertical form) ----------
+def get_table_fields(table_name):
+    conn = get_connection()
+    if not conn:
+        return []
+    try:
+        cur = conn.cursor(dictionary=True)
+        cur.execute(f"DESCRIBE `{table_name}`")
+        desc = cur.fetchall()
+        return [row["Field"] for row in desc]
+    except Exception:
+        return []
+    finally:
+        conn.close()
+
+
+def choose_id_field(fields, prefer=None):
+    if not fields:
+        return None
+    if prefer and prefer in fields:
+        return prefer
+    for f in fields:
+        if f.lower() == "id":
+            return f
+    for f in fields:
+        if f.lower().endswith("_id"):
+            return f
+    return fields[0]
+
+
 class RecordDialog(QDialog):
     def __init__(self, table_name, desc_cols, values=None, mode="add", parent=None):
         super().__init__(parent)
@@ -34,7 +68,7 @@ class RecordDialog(QDialog):
         self.desc = desc_cols
         self.values = values or {}
         self.mode = mode
-        self.setWindowTitle(f"{'Edit' if mode=='edit' else 'Add'} - {table_name}")
+        self.setWindowTitle(f"{'Edit' if mode == 'edit' else 'Add'} - {table_name}")
         self.inputs = {}
         self.build_ui()
 
@@ -127,7 +161,14 @@ class RecordDialog(QDialog):
         return data
 
 
-# ---------- Admin Dashboard ----------
+class MplCanvas(FigureCanvas):
+    def __init__(self, parent=None, width=6, height=3, dpi=100):
+        fig = Figure(figsize=(width, height), dpi=dpi)
+        self.axes = fig.add_subplot(111)
+        super().__init__(fig)
+        self.setParent(parent)
+
+
 class AdminDashboard(QWidget):
     def __init__(self):
         super().__init__()
@@ -136,7 +177,6 @@ class AdminDashboard(QWidget):
 
         main = QHBoxLayout(self)
 
-        # Sidebar (blue)
         sidebar_widget = QWidget()
         sidebar_layout = QVBoxLayout(sidebar_widget)
         sidebar_widget.setStyleSheet("background-color: #3498DB;")
@@ -168,17 +208,72 @@ class AdminDashboard(QWidget):
         sidebar_layout.addStretch()
         main.addWidget(sidebar_widget)
 
-        # Content area (white-ish)
+        right_widget = QWidget()
+        right_layout = QVBoxLayout(right_widget)
+        right_widget.setStyleSheet("background-color: #ECF0F1; padding:12px;")
+        main.addWidget(right_widget, 1)
+
+        header = QHBoxLayout()
+        self.header_title = QLabel("Voice Box - Admin Dashboard")
+        self.header_title.setFont(QFont("Arial", 18, QFont.Weight.Bold))
+        header.addWidget(self.header_title)
+        header.addStretch()
+        self.datetime_label = QLabel()
+        self.datetime_label.setFont(QFont("Arial", 10))
+        self.datetime_label.setStyleSheet("color: #555;")
+        header.addWidget(self.datetime_label)
+
+        right_layout.addLayout(header)
+
         self.content_widget = QWidget()
         self.content_layout = QVBoxLayout(self.content_widget)
-        self.content_widget.setStyleSheet("background-color: #ECF0F1; padding:12px;")
-        main.addWidget(self.content_widget, 1)
+        self.content_widget.setStyleSheet("background-color: #ECF0F1;")
+        right_layout.addWidget(self.content_widget, 1)
+
+        self.note_label = QLabel("Ready")
+        self.note_label.setStyleSheet("color:#333; padding:6px;")
+        right_layout.addWidget(self.note_label)
 
         self.current_table = None
         self.current_desc = None
         self.pk_column = None
 
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.update_datetime)
+        self.timer.start(1000)
+        self.update_datetime()
+
+        # Run cleanup of old elections on start
+        self.cleanup_old_elections()
+
         self.show_dashboard()
+
+    def cleanup_old_elections(self):
+        # Data retention: Delete elections ended more than 1 year ago
+        conn = get_connection()
+        if not conn:
+            return
+        try:
+            cur = conn.cursor()
+            cur.execute("""
+                DELETE FROM elections
+                WHERE end_date < DATE_SUB(CURDATE(), INTERVAL 1 YEAR)
+            """)
+            conn.commit()
+            count = cur.rowcount
+            if count > 0:
+                self.note_label.setText(
+                    f"Data retention cleanup: Deleted {count} elections older than 1 year after end_date.")
+            else:
+                self.note_label.setText("Data retention cleanup: No elections older than 1 year to delete.")
+        except mysql.connector.Error as e:
+            QMessageBox.warning(self, "Data Retention Cleanup Failed", f"Error deleting old elections:\n{e}")
+        finally:
+            conn.close()
+
+    def update_datetime(self):
+        now = QDateTime.currentDateTime()
+        self.datetime_label.setText(now.toString("dddd, MMM d, yyyy hh:mm:ss AP"))
 
     def clear_content(self):
         while self.content_layout.count():
@@ -216,6 +311,10 @@ class AdminDashboard(QWidget):
             if col.get("Key") == "PRI":
                 return col["Field"]
         for col in desc:
+            field = col["Field"].lower()
+            if field.endswith("_id"):
+                return col["Field"]
+        for col in desc:
             if col["Field"].lower() == "id":
                 return col["Field"]
         return None
@@ -248,41 +347,66 @@ class AdminDashboard(QWidget):
         table = QTableWidget()
         table.setColumnCount(2)
         table.setRowCount(4)
-        table.setHorizontalHeaderLabels(["Item", "Count"])
-        table.verticalHeader().setVisible(False)
+        table.setHorizontalHeaderLabels(["ITEM", "COUNT"])
+        table.verticalHeader().setVisible(True)
         table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
-        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-
+        header = table.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        header.setStretchLastSection(True)
         table.setStyleSheet("""
             QTableWidget {
-                font-size: 14px;
                 background-color: white;
+                font-size: 15px;
+                gridline-color: #ccc;
+                alternate-background-color: #f9f9f9;
             }
             QHeaderView::section {
                 background-color: #3498DB;
                 color: white;
                 font-weight: bold;
-                font-size: 14px;
-                padding: 6px;
+                font-size: 15px;
+                padding: 10px;
+                border: none;
             }
             QTableWidget::item {
-                padding: 8px;
+                padding: 10px;
             }
         """)
-
         items = ["Total Users", "Total Elections", "Total Candidates", "Total Votes"]
         counts = [users, elections, candidates, votes]
 
-        for row, (item, count) in enumerate(zip(items, counts)):
-            item_cell = QTableWidgetItem(item)
-            count_cell = QTableWidgetItem(str(count))
-            item_cell.setFlags(Qt.ItemFlag.ItemIsEnabled)
-            count_cell.setFlags(Qt.ItemFlag.ItemIsEnabled)
-            table.setItem(row, 0, item_cell)
-            table.setItem(row, 1, count_cell)
+        for row, (item_text, count_val) in enumerate(zip(items, counts)):
+            item = QTableWidgetItem(item_text)
+            count = QTableWidgetItem(str(count_val))
+            count.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            item.setFlags(Qt.ItemFlag.ItemIsEnabled)
+            count.setFlags(Qt.ItemFlag.ItemIsEnabled)
+            table.setItem(row, 0, item)
+            table.setItem(row, 1, count)
 
+        table.resizeColumnsToContents()
+        table.horizontalHeader().setMinimumSectionSize(250)
+        table.horizontalHeader().setDefaultSectionSize(400)
+        table.resizeRowsToContents()
         self.content_layout.addWidget(table)
+
+        canvas = MplCanvas(self, width=6, height=3, dpi=100)
+        canvas.axes.clear()
+        canvas.axes.bar(items, counts)
+        canvas.axes.set_title("Quick Summary - Counts")
+        canvas.axes.set_ylabel("Count")
+        canvas.axes.tick_params(axis='x', rotation=30)
+        canvas.figure.tight_layout()
+        canvas.draw()
+        canvas.setStyleSheet("border: 1px solid #ccc; padding: 6px;")
+        self.content_layout.addWidget(canvas)
+
+        ts = QLabel(f"Chart generated: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+        ts.setStyleSheet("color:#444; padding:4px;")
+        ts.setWordWrap(True)
+        self.content_layout.addWidget(ts)
 
     def load_section(self, table_name):
         self.clear_content()
@@ -309,11 +433,16 @@ class AdminDashboard(QWidget):
         btn_delete = QPushButton("🗑 Delete")
         btn_refresh = QPushButton("🔄 Refresh")
         for b in (btn_add, btn_edit, btn_delete, btn_refresh):
-            b.setFixedHeight(34)
-            b.setStyleSheet("padding:6px; font-weight:bold;")
+            b.setFixedHeight(40)
+            b.setStyleSheet("padding:10px; font-weight:bold;")
             toolbar_layout.addWidget(b)
 
         self.content_layout.addLayout(toolbar_layout)
+
+        display_label = QLabel(f"{table_name.capitalize()} List")
+        display_label.setFont(QFont("Arial", 14, QFont.Weight.Bold))
+        display_label.setStyleSheet("margin-top: 10px; margin-bottom: 6px;")
+        self.content_layout.addWidget(display_label)
 
         self.table = QTableWidget()
         self.table.setAlternatingRowColors(True)
@@ -378,9 +507,24 @@ class AdminDashboard(QWidget):
                 continue
             add_fields.append(col)
         dlg = RecordDialog(self.current_table, add_fields, values=None, mode="add", parent=self)
+
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
         data = dlg.get_data()
+
+        if self.current_table == "elections":
+            # Enforce 1-year end_date based on start_date or today
+            start_date_str = data.get("start_date")
+            if start_date_str:
+                try:
+                    start_date = dt.strptime(start_date_str, "%Y-%m-%d")
+                except Exception:
+                    start_date = dt.today()
+            else:
+                start_date = dt.today()
+                data["start_date"] = start_date.strftime("%Y-%m-%d")
+            data["end_date"] = (start_date + timedelta(days=365)).strftime("%Y-%m-%d")
+
         cols = list(data.keys())
         vals = [data[c] if data[c] != "" else None for c in cols]
         placeholders = ", ".join(["%s"] * len(cols))
@@ -405,11 +549,10 @@ class AdminDashboard(QWidget):
         if row < 0:
             QMessageBox.warning(self, "Select", "Please select a row to edit.")
             return
-        pk = self.pk_column
         desc = self.current_desc
         display_cols = [c["Field"] for c in desc if c["Field"].lower() != "password"]
         try:
-            pk_idx = display_cols.index(pk)
+            pk_idx = display_cols.index(self.pk_column)
         except ValueError:
             pk_idx = 0
         pk_item = self.table.item(row, pk_idx)
@@ -436,9 +579,19 @@ class AdminDashboard(QWidget):
 
         edit_desc = [c for c in desc if c["Field"].lower() not in ("id", "created_at", "password")]
         dlg = RecordDialog(self.current_table, edit_desc, values=rec, mode="edit", parent=self)
+
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
         data = dlg.get_data()
+        if self.current_table == "elections":
+            start_date_str = data.get("start_date")
+            if start_date_str:
+                try:
+                    start_date = dt.strptime(start_date_str, "%Y-%m-%d")
+                    data["end_date"] = (start_date + timedelta(days=365)).strftime("%Y-%m-%d")
+                except Exception:
+                    pass
+
         set_parts = ", ".join([f"`{k}`=%s" for k in data.keys()])
         vals = [data[k] if data[k] != "" else None for k in data.keys()]
         vals.append(record_id)
@@ -503,19 +656,58 @@ class AdminDashboard(QWidget):
         search_input.setFixedWidth(300)
         self.content_layout.addWidget(search_input)
 
+        cand_fields = get_table_fields("candidates")
+        elect_fields = get_table_fields("elections")
+        votes_fields = get_table_fields("votes")
+
+        cand_pk = choose_id_field(cand_fields, prefer="candidates_id") or "id"
+        elect_pk = choose_id_field(elect_fields, prefer="elections_id") or "id"
+        votes_pk = choose_id_field(votes_fields, prefer="votes_id")
+
+        candidate_fk_in_votes = None
+        for f in votes_fields:
+            if f.lower() in ("candidate_id", "candidates_id"):
+                candidate_fk_in_votes = f
+                break
+        if not candidate_fk_in_votes:
+            for f in votes_fields:
+                if f.lower().endswith("_id") and f.lower() not in (votes_pk or "", "voters_id", "users_id"):
+                    candidate_fk_in_votes = f
+                    break
+        if not candidate_fk_in_votes:
+            candidate_fk_in_votes = "candidate_id"
+
+        election_fk_in_candidates = None
+        for f in cand_fields:
+            if f.lower() in ("election_id", "elections_id"):
+                election_fk_in_candidates = f
+                break
+        if not election_fk_in_candidates:
+            for f in cand_fields:
+                if f.lower().endswith("_id") and f.lower() not in (cand_pk.lower(),):
+                    election_fk_in_candidates = f
+                    break
+        if not election_fk_in_candidates:
+            election_fk_in_candidates = "election_id"
+
         conn = get_connection()
         if not conn:
             return
         try:
             cur = conn.cursor(dictionary=True)
-            cur.execute("""
-                SELECT e.title AS election, c.full_name AS candidate, c.position AS position, COUNT(v.id) AS votes
+            count_expr = f"COUNT(v.`{votes_pk}`)" if votes_pk else "COUNT(*)"
+
+            sql = f"""
+                SELECT e.`{elect_pk}` AS election_id, e.title AS election,
+                       c.`{cand_pk}` AS candidate_id, c.full_name AS candidate, c.position AS position,
+                       {count_expr} AS votes
                 FROM candidates c
-                LEFT JOIN elections e ON c.election_id = e.id
-                LEFT JOIN votes v ON c.id = v.candidate_id
-                GROUP BY c.id
+                LEFT JOIN elections e ON c.`{election_fk_in_candidates}` = e.`{elect_pk}`
+                LEFT JOIN votes v ON c.`{cand_pk}` = v.`{candidate_fk_in_votes}`
+                GROUP BY c.`{cand_pk}` 
                 ORDER BY votes DESC
-            """)
+            """
+            cur.execute(sql)
             rows = cur.fetchall()
         except mysql.connector.Error as e:
             QMessageBox.critical(self, "DB Error", f"Failed to fetch results:\n{e}")
@@ -557,20 +749,49 @@ class AdminDashboard(QWidget):
         btn_chart.setFixedHeight(36)
         self.content_layout.addWidget(btn_chart)
 
+        chart_canvas = MplCanvas(self, width=8, height=4, dpi=100)
+        chart_canvas.setStyleSheet("border: 1px solid #ccc; padding: 6px;")
+        self.content_layout.addWidget(chart_canvas)
+        chart_canvas.hide()
+
+        timestamp_label = QLabel()
+        timestamp_label.setStyleSheet("color:#444; padding:4px;")
+        timestamp_label.setWordWrap(True)
+        self.content_layout.addWidget(timestamp_label)
+        timestamp_label.hide()
+
         def show_chart():
-            import matplotlib.pyplot as plt
             names = [r["candidate"] for r in rows]
             votes = [r["votes"] for r in rows]
 
-            plt.figure(figsize=(10, 5))
-            plt.bar(names, votes, color='dodgerblue')
-            plt.xticks(rotation=45, ha='right')
-            plt.title('Votes Per Candidate')
-            plt.ylabel('Number of Votes')
-            plt.tight_layout()
-            plt.show()
+            chart_canvas.axes.clear()
+            chart_canvas.axes.bar(names, votes)
+            chart_canvas.axes.set_title("Votes Per Candidate")
+            chart_canvas.axes.set_ylabel("Number of Votes")
+            chart_canvas.axes.tick_params(axis='x', rotation=45)
+            chart_canvas.figure.tight_layout()
+            chart_canvas.draw()
+
+            timestamp_label.setText(f"Chart generated: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+            timestamp_label.show()
+            chart_canvas.show()
 
         btn_chart.clicked.connect(show_chart)
+
+    def detect_field_name(self, desc, prefer=None):
+        if not desc:
+            return None
+        if prefer:
+            for c in desc:
+                if c["Field"].lower() == prefer.lower():
+                    return c["Field"]
+        for c in desc:
+            if c["Field"].lower().endswith("_id"):
+                return c["Field"]
+        for c in desc:
+            if c["Field"].lower() == "id":
+                return c["Field"]
+        return None
 
     def show_reports(self):
         self.clear_content()
@@ -578,37 +799,69 @@ class AdminDashboard(QWidget):
         title.setFont(QFont("Arial", 16, QFont.Weight.Bold))
         self.content_layout.addWidget(title)
 
+        cand_fields = get_table_fields("candidates")
+        votes_fields = get_table_fields("votes")
+        elect_fields = get_table_fields("elections")
+
+        cand_pk = choose_id_field(cand_fields, prefer="candidates_id") or "id"
+        votes_pk = choose_id_field(votes_fields, prefer="votes_id")
+        elect_pk = choose_id_field(elect_fields, prefer="elections_id") or "id"
+
+        candidate_fk_in_votes = None
+        for f in votes_fields:
+            if f.lower() in ("candidate_id", "candidates_id"):
+                candidate_fk_in_votes = f
+                break
+        if not candidate_fk_in_votes:
+            for f in votes_fields:
+                if f.lower().endswith("_id") and f.lower() not in (votes_pk or "", "voters_id", "users_id"):
+                    candidate_fk_in_votes = f
+                    break
+        if not candidate_fk_in_votes:
+            candidate_fk_in_votes = "candidate_id"
+
+        election_fk_in_candidates = None
+        for f in cand_fields:
+            if f.lower() in ("election_id", "elections_id"):
+                election_fk_in_candidates = f
+                break
+        if not election_fk_in_candidates:
+            for f in cand_fields:
+                if f.lower().endswith("_id") and f.lower() not in (cand_pk.lower(),):
+                    election_fk_in_candidates = f
+                    break
+        if not election_fk_in_candidates:
+            election_fk_in_candidates = "election_id"
+
         conn = get_connection()
         if not conn:
             return
         try:
             cur = conn.cursor(dictionary=True)
-            # Fetch dynamically correct vote counts from votes table joined with candidates
-            cur.execute("""
-                SELECT c.full_name, COUNT(v.id) AS votes, c.position
+            count_expr = f"COUNT(v.`{votes_pk}`)" if votes_pk else "COUNT(*)"
+            sql_cand = f"""
+                SELECT c.full_name, {count_expr} AS votes, c.position
                 FROM candidates c
-                LEFT JOIN votes v ON c.id = v.candidate_id
-                GROUP BY c.id
+                LEFT JOIN votes v ON c.`{cand_pk}` = v.`{candidate_fk_in_votes}`
+                GROUP BY c.`{cand_pk}`
                 ORDER BY votes DESC
-            """)
+            """
+            cur.execute(sql_cand)
             cand = cur.fetchall()
-            # Election status counts
-            cur.execute("SELECT status, COUNT(*) AS count FROM elections GROUP BY status")
-            stat = cur.fetchall()
 
-            # Winners per position
             positions = ['President', 'Vice President', 'Secretary', 'Treasurer']
             winners = {}
             for pos in positions:
-                cur.execute("""
-                    SELECT c.full_name, COUNT(v.id) AS votes
+                sql_win = f"""
+                    SELECT c.full_name, {count_expr} AS votes
                     FROM candidates c
-                    LEFT JOIN votes v ON c.id = v.candidate_id
+                    LEFT JOIN votes v ON c.`{cand_pk}` = v.`{candidate_fk_in_votes}`
                     WHERE c.position = %s
-                    GROUP BY c.id
+                    GROUP BY c.`{cand_pk}`
                     ORDER BY votes DESC
                     LIMIT 1
-                """, (pos,))
+                """
+                cur.execute(sql_win, (pos,))
                 res = cur.fetchone()
                 if res:
                     winners[pos] = res
@@ -620,7 +873,6 @@ class AdminDashboard(QWidget):
         finally:
             conn.close()
 
-        # Show winners table
         winner_table = QTableWidget()
         winner_table.setColumnCount(3)
         winner_table.setRowCount(len(positions))
@@ -638,7 +890,6 @@ class AdminDashboard(QWidget):
         self.content_layout.addWidget(QLabel("Winning Candidates per Position:"))
         self.content_layout.addWidget(winner_table)
 
-        # Position-wise votes bar chart
         if cand:
             pos_votes = {}
             for row in cand:
@@ -646,39 +897,28 @@ class AdminDashboard(QWidget):
             pos_labels = list(pos_votes.keys())
             pos_counts = list(pos_votes.values())
 
-            plt.figure(figsize=(8, 4))
-            plt.bar(pos_labels, pos_counts, color="dodgerblue")
-            plt.title("Total Votes per Position")
-            plt.xlabel("Position")
-            plt.ylabel("Total Votes")
-            plt.xticks(rotation=45, ha="right")
-            plt.tight_layout()
-            plt.show()
-        else:
-            QMessageBox.information(self, "Reports", "No candidate data for charts.")
+            canvas_pos = MplCanvas(self, width=8, height=3, dpi=100)
+            canvas_pos.setStyleSheet("border: 1px solid #ccc; padding: 6px;")
+            canvas_pos.axes.clear()
+            canvas_pos.axes.bar(pos_labels, pos_counts)
+            canvas_pos.axes.set_title("Total Votes per Position")
+            canvas_pos.axes.set_xlabel("Position")
+            canvas_pos.axes.set_ylabel("Total Votes")
+            canvas_pos.axes.tick_params(axis='x', rotation=45)
+            canvas_pos.figure.tight_layout()
+            canvas_pos.draw()
+            self.content_layout.addWidget(canvas_pos)
 
-        # Votes per candidate bar chart
-        if cand:
-            names = [r["full_name"] for r in cand]
-            votes = [r["votes"] or 0 for r in cand]
-            plt.figure(figsize=(8, 4))
-            plt.bar(names, votes)
-            plt.title("Votes per Candidate")
-            plt.xticks(rotation=45, ha="right")
-            plt.tight_layout()
-            plt.show()
+            ts1 = QLabel(f"Chart generated: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+            ts1.setStyleSheet("color:#444; padding:4px;")
+            ts1.setWordWrap(True)
+            self.content_layout.addWidget(ts1)
 
-        # Election status pie chart
-        if stat:
-            labels = [r["status"] for r in stat]
-            counts = [r["count"] for r in stat]
-            plt.figure(figsize=(6, 6))
-            plt.pie(counts, labels=labels, autopct="%1.1f%%")
-            plt.title("Elections by Status")
-            plt.show()
+        self.content_layout.addStretch()
 
     def logout(self):
-        reply = QMessageBox.question(self, "Logout", "Return to login?", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        reply = QMessageBox.question(self, " ", "Do you want to Logout?",
+                                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
         if reply != QMessageBox.StandardButton.Yes:
             return
         try:
