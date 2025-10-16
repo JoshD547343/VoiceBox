@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Oct 12, 2025 at 08:36 AM
+-- Generation Time: Oct 16, 2025 at 02:21 AM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.0.30
 
@@ -28,7 +28,7 @@ SET time_zone = "+00:00";
 --
 
 CREATE TABLE `candidates` (
-  `id` int(11) NOT NULL,
+  `candidates_id` int(11) NOT NULL,
   `election_id` int(11) NOT NULL,
   `full_name` varchar(100) NOT NULL,
   `position` varchar(100) NOT NULL,
@@ -41,7 +41,7 @@ CREATE TABLE `candidates` (
 -- Dumping data for table `candidates`
 --
 
-INSERT INTO `candidates` (`id`, `election_id`, `full_name`, `position`, `party`, `votes`, `created_at`) VALUES
+INSERT INTO `candidates` (`candidates_id`, `election_id`, `full_name`, `position`, `party`, `votes`, `created_at`) VALUES
 (2, 1, 'John Doe', 'President', 'Party A', NULL, '2025-10-08 13:12:37'),
 (5, 1, 'Janna Poe', 'President', 'Party B', NULL, '2025-10-08 13:56:50'),
 (6, 1, 'Carl Cruz', 'President', 'Party C', NULL, '2025-10-08 13:57:43'),
@@ -62,7 +62,7 @@ INSERT INTO `candidates` (`id`, `election_id`, `full_name`, `position`, `party`,
 --
 
 CREATE TABLE `elections` (
-  `id` int(11) NOT NULL,
+  `elections_id` int(11) NOT NULL,
   `title` varchar(100) NOT NULL,
   `description` text DEFAULT NULL,
   `status` enum('upcoming','ongoing','completed') DEFAULT 'upcoming',
@@ -75,10 +75,9 @@ CREATE TABLE `elections` (
 -- Dumping data for table `elections`
 --
 
-INSERT INTO `elections` (`id`, `title`, `description`, `status`, `start_date`, `end_date`, `created_at`) VALUES
-(1, 'CSG-Counsil Election', 'Election for School year 2025 - 2026', 'ongoing', '2025-10-08', '2025-10-12', '2025-10-08 13:09:05'),
-(2, 'CSG-Counsil Election', 'Election for School year 2024-2025', 'completed', '2024-10-07', '2000-10-11', '2025-10-08 14:00:31'),
-(3, 'CSG', 'happy bday', 'upcoming', '2025-04-18', '2025-04-19', '2025-10-09 05:20:44');
+INSERT INTO `elections` (`elections_id`, `title`, `description`, `status`, `start_date`, `end_date`, `created_at`) VALUES
+(1, 'CSG-Counsil Election (2025 - 2026)', 'Election for School year 2025 - 2026', 'ongoing', '2025-10-08', '2025-10-12', '2025-10-08 13:09:05'),
+(3, 'CSG-Counsil Election (2026 - 2027)', 'happy bday', 'upcoming', '2025-04-18', '2025-04-19', '2025-10-09 05:20:44');
 
 -- --------------------------------------------------------
 
@@ -87,7 +86,7 @@ INSERT INTO `elections` (`id`, `title`, `description`, `status`, `start_date`, `
 --
 
 CREATE TABLE `results` (
-  `id` int(11) NOT NULL,
+  `results_id` int(11) NOT NULL,
   `election_id` int(11) NOT NULL,
   `candidate_id` int(11) NOT NULL,
   `total_votes` int(11) DEFAULT 0
@@ -100,7 +99,7 @@ CREATE TABLE `results` (
 --
 
 CREATE TABLE `users` (
-  `id` int(11) NOT NULL,
+  `users_id` int(11) NOT NULL,
   `username` varchar(50) NOT NULL,
   `password` varchar(255) NOT NULL,
   `full_name` varchar(100) NOT NULL,
@@ -113,7 +112,7 @@ CREATE TABLE `users` (
 -- Dumping data for table `users`
 --
 
-INSERT INTO `users` (`id`, `username`, `password`, `full_name`, `year_level`, `role`, `created_at`) VALUES
+INSERT INTO `users` (`users_id`, `username`, `password`, `full_name`, `year_level`, `role`, `created_at`) VALUES
 (4, '547343', '$2y$10$8E9RTmagcAzquZQUf5ozCO3XS1EtNuKNnRC16Kj/IHqeGfKMq1Mky', 'Ryle Joshua Dolino', '3rd Year', 'user', '2025-10-07 11:38:46'),
 (5, '567473', '$2y$10$GvHCNi3Kq9J15I162BloXODkWF7YBZXphJ1qMN8tW5ucM27pH9ZEq', 'Jairah Chariz Dolino', '1st Year', 'user', '2025-10-08 00:39:16'),
 (6, '549040', '$2y$10$lUpxujHWX2wBMdBitylsl.l5EhTWQfAAmO8ih0jFT5j5cqA0N87py', 'Casandra Ella Diog', '3rd Year', 'user', '2025-10-08 00:43:56'),
@@ -125,7 +124,8 @@ INSERT INTO `users` (`id`, `username`, `password`, `full_name`, `year_level`, `r
 (12, '546624', '12345', 'Stefany Ordaniza', '2nd Year', 'user', '2025-10-08 03:43:44'),
 (13, '546121', '09876', 'Ken Lester Bernaldez', '3rd Year', 'user', '2025-10-08 08:29:29'),
 (14, '547871', '123456', 'Cedric Dale Israel', '3rd Year', 'user', '2025-10-08 12:07:18'),
-(15, '543987', '', 'Arve Jean Ortiz', '2nd Year', 'user', '2025-10-08 13:38:56');
+(15, '543987', '', 'Arve Jean Ortiz', '2nd Year', 'user', '2025-10-08 13:38:56'),
+(16, '555555', '123', 'Mark Garcia', '2nd Year', 'user', '2025-10-14 10:33:21');
 
 -- --------------------------------------------------------
 
@@ -134,7 +134,7 @@ INSERT INTO `users` (`id`, `username`, `password`, `full_name`, `year_level`, `r
 --
 
 CREATE TABLE `votes` (
-  `id` int(11) NOT NULL,
+  `voters_id` int(11) NOT NULL,
   `username` varchar(100) NOT NULL,
   `election_id` int(11) NOT NULL,
   `candidate_id` int(11) NOT NULL,
@@ -146,7 +146,7 @@ CREATE TABLE `votes` (
 -- Dumping data for table `votes`
 --
 
-INSERT INTO `votes` (`id`, `username`, `election_id`, `candidate_id`, `position`, `vote_time`) VALUES
+INSERT INTO `votes` (`voters_id`, `username`, `election_id`, `candidate_id`, `position`, `vote_time`) VALUES
 (1, '549110', 3, 6, 0, '2025-10-09 21:16:25'),
 (3, '549110', 0, 7, 0, '2025-10-10 06:49:11'),
 (4, '551505', 0, 2, 0, '2025-10-10 07:35:42'),
@@ -159,7 +159,11 @@ INSERT INTO `votes` (`id`, `username`, `election_id`, `candidate_id`, `position`
 (11, '549295', 0, 6, 0, '2025-10-10 08:09:13'),
 (12, '549295', 0, 12, 0, '2025-10-10 08:09:19'),
 (13, '549295', 0, 13, 0, '2025-10-10 08:09:29'),
-(14, '549295', 0, 9, 0, '2025-10-10 08:09:33');
+(14, '549295', 0, 9, 0, '2025-10-10 08:09:33'),
+(15, '555555', 0, 6, 0, '2025-10-14 18:34:37'),
+(16, '555555', 0, 10, 0, '2025-10-14 18:34:46'),
+(17, '555555', 0, 13, 0, '2025-10-14 18:34:53'),
+(18, '555555', 0, 8, 0, '2025-10-14 18:34:58');
 
 --
 -- Indexes for dumped tables
@@ -169,20 +173,20 @@ INSERT INTO `votes` (`id`, `username`, `election_id`, `candidate_id`, `position`
 -- Indexes for table `candidates`
 --
 ALTER TABLE `candidates`
-  ADD PRIMARY KEY (`id`),
+  ADD PRIMARY KEY (`candidates_id`),
   ADD KEY `election_id` (`election_id`);
 
 --
 -- Indexes for table `elections`
 --
 ALTER TABLE `elections`
-  ADD PRIMARY KEY (`id`);
+  ADD PRIMARY KEY (`elections_id`);
 
 --
 -- Indexes for table `results`
 --
 ALTER TABLE `results`
-  ADD PRIMARY KEY (`id`),
+  ADD PRIMARY KEY (`results_id`),
   ADD KEY `election_id` (`election_id`),
   ADD KEY `candidate_id` (`candidate_id`);
 
@@ -190,14 +194,14 @@ ALTER TABLE `results`
 -- Indexes for table `users`
 --
 ALTER TABLE `users`
-  ADD PRIMARY KEY (`id`),
+  ADD PRIMARY KEY (`users_id`),
   ADD UNIQUE KEY `username` (`username`);
 
 --
 -- Indexes for table `votes`
 --
 ALTER TABLE `votes`
-  ADD PRIMARY KEY (`id`),
+  ADD PRIMARY KEY (`voters_id`),
   ADD KEY `username` (`username`);
 
 --
@@ -208,31 +212,31 @@ ALTER TABLE `votes`
 -- AUTO_INCREMENT for table `candidates`
 --
 ALTER TABLE `candidates`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=16;
+  MODIFY `candidates_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=17;
 
 --
 -- AUTO_INCREMENT for table `elections`
 --
 ALTER TABLE `elections`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
+  MODIFY `elections_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
 
 --
 -- AUTO_INCREMENT for table `results`
 --
 ALTER TABLE `results`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+  MODIFY `results_id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `users`
 --
 ALTER TABLE `users`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=16;
+  MODIFY `users_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=17;
 
 --
 -- AUTO_INCREMENT for table `votes`
 --
 ALTER TABLE `votes`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=15;
+  MODIFY `voters_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=19;
 
 --
 -- Constraints for dumped tables
@@ -242,14 +246,14 @@ ALTER TABLE `votes`
 -- Constraints for table `candidates`
 --
 ALTER TABLE `candidates`
-  ADD CONSTRAINT `candidates_ibfk_1` FOREIGN KEY (`election_id`) REFERENCES `elections` (`id`) ON DELETE CASCADE;
+  ADD CONSTRAINT `candidates_ibfk_1` FOREIGN KEY (`election_id`) REFERENCES `elections` (`elections_id`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `results`
 --
 ALTER TABLE `results`
-  ADD CONSTRAINT `results_ibfk_1` FOREIGN KEY (`election_id`) REFERENCES `elections` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `results_ibfk_2` FOREIGN KEY (`candidate_id`) REFERENCES `candidates` (`id`) ON DELETE CASCADE;
+  ADD CONSTRAINT `results_ibfk_1` FOREIGN KEY (`election_id`) REFERENCES `elections` (`elections_id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `results_ibfk_2` FOREIGN KEY (`candidate_id`) REFERENCES `candidates` (`candidates_id`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `votes`
